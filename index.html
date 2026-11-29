@@ -180,6 +180,7 @@ body{margin:0}
 .crops li span{min-width:0;color:var(--ink-2)}.crops li em{display:block;font:400 11px var(--mono);color:var(--ink-3);font-style:normal;margin-top:2px}
 .sh{font-size:14px;margin:12px 0 2px}.sh.good{color:var(--good)}.sh.warn{color:var(--warn)}.sh.bad{color:var(--bad)}
 .alertbox{margin:0 0 12px;padding:12px 14px;border-radius:8px;background:var(--warn-soft);color:var(--ink);border-left:4px solid var(--warn);font-size:13.5px}.alertbox h3{margin:0 0 6px;font-size:14px;color:var(--warn)}.alertbox ul{margin:6px 0 0;padding-left:18px}.alertbox p{margin:4px 0}.alertpill{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;background:var(--warn-soft);color:var(--warn);margin-right:6px}
+.verlink{margin:4px 0 0!important}.verlink a{font-weight:600;color:var(--accent)}
 .warnline{margin:10px 0 0;padding:8px 10px;border-radius:6px;background:var(--bad-soft);color:var(--bad);font-size:13px}
 .axis.alt{grid-template-columns:repeat(4,1fr)}
 .arow{display:grid;grid-template-columns:minmax(0,170px) 1fr 84px;gap:8px;align-items:center;font-size:13px;padding:4px 0}
@@ -526,6 +527,7 @@ function ring(pct,size){
 function tagsFor(t){
   var a=[];
   if(t.alerta==='si')a.push(['⚠ Alerta: verificar antes de avanzar','bad']);
+  if(!t.url)a.push(['Sin enlace: no se puede verificar','warn']);
   if(t.relieve==='llano')a.push(['Llano','good']);else if(t.relieve==='ladera')a.push(['Ladera','bad']);else if(t.relieve==='leve'||t.relieve==='medio')a.push([OPT.relieve[t.relieve],'']);
   if(t.agua==='riego'||t.agua==='pozo'||t.agua==='red'||t.agua==='nacimiento'||t.agua==='quebrada'||t.agua==='acueducto')a.push([OPT.agua[t.agua],'good']);else if(t.agua==='ninguna')a.push(['Sin agua','bad']);else if(t.agua==='fosso')a.push(['Arroyo','warn']);
   if(t.luz==='si')a.push(['Electricidad','good']);else if(t.luz==='no')a.push(['Sin electricidad','bad']);
@@ -1602,7 +1604,7 @@ function vTerrenos(){
   h+='<div class="grid">'+list.map(function(r){
     var t=r.t,z=zona(t.zona),p=r.p,cmpOn=S.compare.indexOf(t.id)>-1,est=t.estado||'por_revisar';
     return '<article class="card'+(est==='descartado'?' dim':'')+'" data-act="abrir" data-id="'+esc(t.id)+'">'+
-      '<div class="card-top">'+ring(r.s.pct,48)+'<div class="ct"><h3>'+esc(t.nombre||'Sin nombre')+'</h3><p>'+esc([t.comune,t.provincia].filter(Boolean).join(' · '))+(z?' · '+esc(z.nombre):'')+'</p></div>'+
+      '<div class="card-top">'+ring(r.s.pct,48)+'<div class="ct"><h3>'+esc(t.nombre||'Sin nombre')+'</h3><p>'+esc([t.comune,t.provincia].filter(Boolean).join(' · '))+(z?' · '+esc(z.nombre):'')+'</p>'+(t.url?'<p class="verlink"><a href="'+esc(t.url)+'" target="_blank" rel="noopener" data-stop="1">Ver anuncio original ↗</a></p>':'')+'</div>'+
       '<label class="cmp" data-stop="1"><input type="checkbox" data-act="cmp" data-id="'+esc(t.id)+'"'+(cmpOn?' checked':'')+'> Comparar</label></div>'+
       '<dl class="figs"><div><dt>Precio</dt><dd>'+money(t,t.precio)+(t.precio_nota?'<span class="sub">precio por confirmar</span>':'')+'</dd></div>'+
       '<div><dt>Superficie</dt><dd>'+(t.m2>0?fmt(t.m2)+' m²':'—')+'<span class="sub">'+ha(t.m2)+'</span></dd></div>'+
@@ -1769,7 +1771,7 @@ function shell(title,sub,body,foot){
   $('layer').innerHTML='<div class="scrim" data-act="cerrar"></div><aside class="drawer" role="dialog" aria-label="'+esc(title)+'"><div class="dh"><div><h2>'+esc(title)+'</h2>'+(sub?'<p>'+sub+'</p>':'')+'</div><button class="btn" data-act="cerrar">Cerrar</button></div><div class="db" id="db">'+body+'</div><div class="df">'+foot+'</div></aside>';
 }
 function alertHtml(t){
-  if(t.alerta!=='si')return '';
+  if(t.alerta!=='si')return (t.id&&!t.url)?'<section class="alertbox"><h3>Esta ficha no tiene enlace al anuncio</h3><p>No se puede verificar que el anuncio exista. Busca el anuncio original en el portal y pega su enlace en el campo "Enlace del anuncio" de más abajo, o descártala.</p></section>':'';
   return '<section class="alertbox"><h3>⚠ Anuncio con señales de alerta</h3>'+(t.alerta_nota?'<p>'+esc(t.alerta_nota)+'</p>':'')+
   '<p><b>Antes de avanzar:</b></p><ul><li>No envíes dinero ni documentos y no salgas de la plataforma (WhatsApp, correo) hasta verificar.</li><li>Pide la <b>visura catastale</b> (foglio y particella) para confirmar que el terreno existe y quién es el dueño.</li><li>Pide el <b>certificato di destinazione urbanistica</b> del Comune para comprobar si es edificable o agrícola.</li><li>Compara el precio con la zona: si es muy inferior al mercado, desconfía.</li><li>Si el vendedor no entrega estos datos, descártalo.</li></ul></section>';
 }
