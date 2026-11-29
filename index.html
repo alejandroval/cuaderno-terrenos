@@ -239,6 +239,8 @@ body{margin:0}
 'use strict';
 var ESTADOS={por_revisar:'Por revisar',mapeado:'Mapeado',contactado:'Contactado',descartado:'Descartado'};
 var OPT={
+  tipo:{agricola:'Terreno agrícola',casa:'Casa o edificio'},
+  estcasa:{desconocido:'Sin dato',listo:'Habitable',reformar:'Para reformar',ruina:'Ruina'},
   relieve:{desconocido:'Sin dato',llano:'Llano',leve:'Pendiente leve',medio:'Pendiente media',ladera:'Ladera'},
   acceso:{desconocido:'Sin dato',asfalto:'Asfaltado',sterrato:'Camino de tierra',sentiero:'Solo sendero'},
   agua:{desconocido:'Sin dato',riego:'Riego',pozo:'Pozo',red:'Red de agua',fosso:'Arroyo (fosso)',nacimiento:'Nacimiento de agua propio (Colombia)',quebrada:'Quebrada o río (Colombia)',acueducto:'Acueducto veredal (Colombia)',ninguna:'Sin agua'},
@@ -282,6 +284,14 @@ var CHECK_CO=[
   ['co_visita','Visita al predio, análisis de suelo y avalúo comercial antes de firmar']
 ];
 var PESOS0={precio:3,servicios:2,acceso:2,relieve:1.5,superficie:2,mercado:3,aptitud:2,restricciones:1,agua:3};
+var CHECK_CASA=[
+  ['visura','Visura catastale y planimetria catastale conforme con lo que hay'],
+  ['agibilita','Agibilità/abitabilità y conformidad urbanística (sin abusos ni sanatorie pendientes)'],
+  ['ape','APE (clase energética) y conformidad de los impianti'],
+  ['ipoteche','Visura ipotecaria: sin hipotecas ni gravámenes'],
+  ['spese','Gastos de condominio, IMU y deudas pendientes'],
+  ['costes','Costes totales confirmados con notaio y agencia']
+];
 var CHECK=[
   ['cdu','Certificato di destinazione urbanistica (CDU) pedido al comune'],
   ['catasto','Visura catastale y mapa: superficie real igual a la del anuncio'],
@@ -301,6 +311,7 @@ var TFIELDS=[
   {k:'nombre',l:'Nombre o referencia',t:'text',full:1},
   {k:'url',l:'Enlace del anuncio',t:'text',full:1},
   {k:'ubicacion',l:'Ubicación exacta (enlace de Google Maps o coordenadas)',t:'text',full:1},
+  {k:'tipo',l:'Tipo de propiedad',t:'sel',o:OPT.tipo,def:'agricola'},
   {k:'fuente',l:'Portal',t:'sel',o:OPT.fuente,def:'Otro'},
   {k:'estado',l:'Estado',t:'sel',o:ESTADOS,def:'por_revisar'},
   {k:'fecha_anuncio',l:'Fecha del anuncio',t:'text'},
@@ -328,6 +339,12 @@ var TFIELDS=[
   {k:'constr_nota',l:'Detalle del edificio (tipo, estado, m², si está registrado)',t:'text',full:1},
   {k:'mercado',l:'Mercado del cultivo',t:'rate'},
   {k:'cultivo',l:'Qué hay plantado',t:'text',full:1}]},
+ {g:'Casa (solo si el tipo es casa)',f:[
+  {k:'m2c',l:'Superficie construida (m²)',t:'num'},
+  {k:'hab',l:'Habitaciones',t:'num'},
+  {k:'anio',l:'Año de construcción',t:'text'},
+  {k:'estcasa',l:'Estado de la casa',t:'sel',o:OPT.estcasa,def:'desconocido'},
+  {k:'ape',l:'Clase energética (APE)',t:'text'}]},
  {g:'Notas',f:[
   {k:'ventajas',l:'Ventajas',t:'area',full:1},
   {k:'desventajas',l:'Desventajas',t:'area',full:1},
@@ -441,7 +458,7 @@ function altAviso(t){
   return out.join('. ');
 }
 var S={view:'terrenos',lib:{pais:'Italia'},terrenos:[],zonas:[],pesos:null,db:null,sample:null,downloads:null,ready:false,dbOff:false,err:null,
-  f:{q:'',constr:'',alerta:'',estado:'',zona:'',edif:'',alt:'',pais:'',pmax:'',cpmax:'',cha:'',ha:'',seg:'',muni:'',orden:'score'},compare:[],drawer:null};
+  f:{q:'',tipo:'',constr:'',alerta:'',estado:'',zona:'',edif:'',alt:'',pais:'',pmax:'',cpmax:'',cha:'',ha:'',seg:'',muni:'',orden:'score'},compare:[],drawer:null};
 try{var cs=JSON.parse(localStorage.getItem('ct_compare')||'[]');if(Array.isArray(cs))S.compare=cs.slice(0,4)}catch(e){}
 var Q={};
 try{var fx0=parseFloat(localStorage.getItem('ct_fx'));if(fx0>0)S.lib.fx=fx0}catch(e){}
@@ -510,7 +527,9 @@ function factors(t){
   f.restricciones=SC.parque[t.parque]!=null?SC.parque[t.parque]:null;
   return f;
 }
+function esCasa(t){return t&&t.tipo==='casa'}
 function score(t){
+  if(esCasa(t))return{pct:null,conf:0,f:{}};
   var f=factors(t),w=S.pesos||PESOS0,num=0,den=0,all=0;
   for(var k in PESOS0){var wk=Number(w[k]!=null?w[k]:PESOS0[k]);all+=wk;if(f[k]!=null){num+=wk*f[k];den+=wk}}
   return{pct:den>0?Math.round(100*num/den):null,conf:all>0?den/all:0,f:f};
@@ -528,6 +547,14 @@ function tagsFor(t){
   var a=[];
   if(t.alerta==='si')a.push(['⚠ Alerta: verificar antes de avanzar','bad']);
   if(!t.url)a.push(['Sin enlace: no se puede verificar','warn']);
+  if(esCasa(t)){
+    a.push(['Casa','good']);
+    if(t.estcasa&&t.estcasa!=='desconocido')a.push([OPT.estcasa[t.estcasa],t.estcasa==='listo'?'good':t.estcasa==='ruina'?'bad':'warn']);
+    if(t.hab>0)a.push([fmt(t.hab)+' hab.','']);
+    if(t.ape)a.push(['APE '+t.ape,'']);
+    if(t.anio)a.push(['Año '+t.anio,'']);
+    return a.map(function(x){return '<span class="tag '+x[1]+'">'+esc(x[0])+'</span>'}).join('');
+  }
   if(t.relieve==='llano')a.push(['Llano','good']);else if(t.relieve==='ladera')a.push(['Ladera','bad']);else if(t.relieve==='leve'||t.relieve==='medio')a.push([OPT.relieve[t.relieve],'']);
   if(t.agua==='riego'||t.agua==='pozo'||t.agua==='red'||t.agua==='nacimiento'||t.agua==='quebrada'||t.agua==='acueducto')a.push([OPT.agua[t.agua],'good']);else if(t.agua==='ninguna')a.push(['Sin agua','bad']);else if(t.agua==='fosso')a.push(['Arroyo','warn']);
   if(t.luz==='si')a.push(['Electricidad','good']);else if(t.luz==='no')a.push(['Sin electricidad','bad']);
@@ -1553,6 +1580,7 @@ function visibles(){
       if(S.f.muni&&segKey(t.comune)!==S.f.muni)return false;
       if(S.f.seg!==''){var sg=segOf(t);if(S.f.seg==='sin'){if(sg)return false}else if(!sg||sg.l>Number(S.f.seg))return false}
     }
+    if(S.f.tipo&&(t.tipo||'agricola')!==S.f.tipo)return false;
     if(S.f.constr&&(t.constr||'desconocido')!==S.f.constr)return false;
     if(S.f.alerta==='si'&&t.alerta!=='si')return false;
     if(S.f.alerta==='no'&&t.alerta==='si')return false;
@@ -1595,7 +1623,7 @@ function vTerrenos(){
       sel('fcs','Seguridad',[['','Toda seguridad'],['0','Solo riesgo bajo'],['1','Hasta riesgo moderado'],['2','Hasta riesgo alto'],['sin','Sin información']],S.f.seg);
   }
   var oopts=[['score','Mejor puntuación'],['seg','Menor riesgo de seguridad'],['pha','Menor €/ha'],['precio','Menor precio'],['m2','Mayor superficie'],['nombre','Nombre']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.orden===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('');
-  var h='<div class="bar"><input class="grow" type="text" id="q" placeholder="Buscar por nombre, comune o cultivo" value="'+esc(S.f.q)+'" aria-label="Buscar"><select id="fz" aria-label="Zona">'+zopts+'</select><select id="fe" aria-label="Edificabilidad">'+eopts+'</select><select id="fa" aria-label="Altitud">'+aopts+'</select><select id="fha" aria-label="Hectáreas">'+hopts+'</select><select id="fcn" aria-label="Edificio rural">'+[['','Con o sin edificio'],['si','Con edificio rural'],['no','Sin edificio'],['desconocido','Edificio sin dato']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.constr===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><select id="fal" aria-label="Alertas">'+[['','Con y sin alerta'],['si','Solo con alerta'],['no','Sin alerta']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.alerta===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><select id="fpa" aria-label="País">'+popts+'</select>'+(co?'':'<select id="fpm" aria-label="Presupuesto máximo">'+mopts+'</select>')+''+cx+'<select id="fo" aria-label="Ordenar">'+oopts+'</select></div>';
+  var h='<div class="bar"><input class="grow" type="text" id="q" placeholder="Buscar por nombre, comune o cultivo" value="'+esc(S.f.q)+'" aria-label="Buscar"><select id="fz" aria-label="Zona">'+zopts+'</select><select id="fe" aria-label="Edificabilidad">'+eopts+'</select><select id="fa" aria-label="Altitud">'+aopts+'</select><select id="fha" aria-label="Hectáreas">'+hopts+'</select><select id="ftp" aria-label="Tipo de propiedad">'+[['','Terrenos y casas'],['agricola','Solo terrenos agrícolas'],['casa','Solo casas']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.tipo===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><select id="fcn" aria-label="Edificio rural">'+[['','Con o sin edificio'],['si','Con edificio rural'],['no','Sin edificio'],['desconocido','Edificio sin dato']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.constr===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><select id="fal" aria-label="Alertas">'+[['','Con y sin alerta'],['si','Solo con alerta'],['no','Sin alerta']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.alerta===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><select id="fpa" aria-label="País">'+popts+'</select>'+(co?'':'<select id="fpm" aria-label="Presupuesto máximo">'+mopts+'</select>')+''+cx+'<select id="fo" aria-label="Ordenar">'+oopts+'</select></div>';
   h+='<div class="bar"><button class="btn pri" data-act="nuevo">Nuevo terreno</button><button class="btn" data-act="importar">Pegar anuncio</button>'+(S.downloads?'<button class="btn" data-act="csv">Exportar CSV</button><button class="btn" data-act="backup">Copia de seguridad</button>':'')+'</div>';
   h+='<div class="chips">'+chips+'</div>';
   if(!S.terrenos.length)return h+'<div class="empty"><h2>Aún no hay terrenos</h2><p>Pega el texto de un anuncio de Immobiliare, Idealista o Subito, o crea la primera ficha a mano.</p></div>';
@@ -1607,10 +1635,10 @@ function vTerrenos(){
       '<div class="card-top">'+ring(r.s.pct,48)+'<div class="ct"><h3>'+esc(t.nombre||'Sin nombre')+'</h3><p>'+esc([t.comune,t.provincia].filter(Boolean).join(' · '))+(z?' · '+esc(z.nombre):'')+'</p>'+(t.url?'<p class="verlink"><a href="'+esc(t.url)+'" target="_blank" rel="noopener" data-stop="1">Ver anuncio original ↗</a></p>':'')+'</div>'+
       '<label class="cmp" data-stop="1"><input type="checkbox" data-act="cmp" data-id="'+esc(t.id)+'"'+(cmpOn?' checked':'')+'> Comparar</label></div>'+
       '<dl class="figs"><div><dt>Precio</dt><dd>'+money(t,t.precio)+(t.precio_nota?'<span class="sub">precio por confirmar</span>':'')+'</dd></div>'+
-      '<div><dt>Superficie</dt><dd>'+(t.m2>0?fmt(t.m2)+' m²':'—')+'<span class="sub">'+ha(t.m2)+'</span></dd></div>'+
-      '<div><dt>'+(t.pais==='Colombia'?'COP por ha':'€ por ha')+'</dt><dd>'+(p!=null?fmt(p):'—')+'</dd></div></dl>'+
+      (esCasa(t)?'<div><dt>Construido</dt><dd>'+(t.m2c>0?fmt(t.m2c)+' m²':'—')+'<span class="sub">'+(t.m2>0?'terreno '+fmt(t.m2)+' m²':'')+'</span></dd></div><div><dt>€ por m²</dt><dd>'+(t.precio>0&&t.m2c>0?fmt(t.precio/t.m2c):'—')+'</dd></div></dl>':'<div><dt>Superficie</dt><dd>'+(t.m2>0?fmt(t.m2)+' m²':'—')+'<span class="sub">'+ha(t.m2)+'</span></dd></div>'+
+      '<div><dt>'+(t.pais==='Colombia'?'COP por ha':'€ por ha')+'</dt><dd>'+(p!=null?fmt(p):'—')+'</dd></div></dl>')+
       '<div class="tags">'+tagsFor(t)+'</div>'+
-      (t.altitud!=null&&!isNaN(t.altitud)?'<p class="cropline"><b>Van bien a '+fmt(t.altitud)+' m:</b> '+esc(cropsFor(Number(t.altitud),t.pais).opt.slice(0,5).map(function(x){return x.n.split(' (')[0]}).join(', ')||'ninguno de la lista')+'</p>':'')+
+      (!esCasa(t)&&t.altitud!=null&&!isNaN(t.altitud)?'<p class="cropline"><b>Van bien a '+fmt(t.altitud)+' m:</b> '+esc(cropsFor(Number(t.altitud),t.pais).opt.slice(0,5).map(function(x){return x.n.split(' (')[0]}).join(', ')||'ninguno de la lista')+'</p>':'')+
       segMini(t)+'<div class="card-foot">'+'<span class="pill '+est+'">'+ESTADOS[est]+'</span>'+(t.url?'<a href="'+esc(t.url)+'" target="_blank" rel="noopener" data-stop="1">Ver anuncio ↗</a> ':'')+'<a href="'+esc(gmapsUrl(t))+'" target="_blank" rel="noopener" data-stop="1">Google Maps ↗</a></div></article>';
   }).join('')+'</div>';
   return h;
@@ -1628,6 +1656,8 @@ function vComparar(){
   h+=row('Puntuación',rows.map(function(r){return r.s.pct}),function(v,i){return v==null?'—':'<span class="mono">'+v+'/100</span> <span class="muted">confianza '+Math.round(rows[i].s.conf*100)+'%</span>'},'max');
   h+=row('Estado',rows.map(function(r){return r.t.estado||'por_revisar'}),function(v){return ESTADOS[v]});
   h+=row('Precio',rows.map(function(r){return r.t.precio>0?r.t.precio:null}),function(v,i){return '<span class="mono">'+money(rows[i].t,v)+'</span>'+(rows[i].t.precio_nota?'<br><span class="muted">'+esc(rows[i].t.precio_nota)+'</span>':'')},'min');
+  h+=row('Tipo',rows.map(function(r){return r.t.tipo||'agricola'}),function(v){return esc(OPT.tipo[v]||v)});
+  h+=row('Superficie construida',rows.map(function(r){return r.t.m2c>0?r.t.m2c:null}),function(v){return v==null?'—':'<span class="mono">'+fmt(v)+' m²</span>'},'max');
   h+=row('Superficie',rows.map(function(r){return r.t.m2>0?r.t.m2:null}),function(v){return v==null?'—':'<span class="mono">'+fmt(v)+' m²</span> <span class="muted">'+ha(v)+'</span>'},'max');
   h+=row('€ o COP por ha',rows.map(function(r){return r.p}),function(v){return v==null?'—':'<span class="mono">'+fmt(v)+'</span>'},'min');
   h+=row('País',rows.map(function(r){return r.t.pais||'Italia'}),function(v){return esc(OPT.pais[v]||v)});
@@ -1754,13 +1784,21 @@ function collect(schema){
   return o;
 }
 function liveHtml(t){
+  if(esCasa(t))return '<div class="live"><p><b>Casa</b> · sin puntuación agrícola<br>'+(t.precio>0&&t.m2c>0?fmt(t.precio/t.m2c)+' €/m² construido':'completa precio y m² construidos para calcular €/m²')+'</p></div>';
   var s=score(t),p=ppha(t),z=zona(t.zona);
   var h='<div class="live"><div class="live-top">'+ring(s.pct,64)+'<p><b>'+(s.pct==null?'Sin datos suficientes':s.pct+' de 100')+'</b><br>Confianza '+Math.round(s.conf*100)+'% · '+(p!=null?fmt(p)+(t.pais==='Colombia'?' COP/ha':' €/ha'):'por ha sin calcular')+(z?' frente a '+fmt(z.ref_min)+(z.ref_min===z.ref_max?'':' – '+fmt(z.ref_max))+' de la zona':'')+'</p></div>';
   FACT.forEach(function(f){var v=s.f[f.k];h+='<div class="fbar"><span>'+f.l+'</span><div class="t">'+(v!=null?'<i style="width:'+Math.round(v*100)+'%"></i>':'')+'</div><em>'+(v!=null?Math.round(v*100):'sin dato')+'</em></div>'});
   return h+'</div>';
 }
-function costHtml(precio){
-  var ag=$('agencia')?$('agencia').checked:true,c=costos(precio,ag);
+function costHtml(precio,tipo){
+  var ag=$('agencia')?$('agencia').checked:true;
+  if(tipo==='casa'){
+    if(!(precio>0))return '<p class="muted">Escribe el precio para estimar el coste total de compra.</p>';
+    var nt=[2000,3000],agc=ag?[precio*.02*1.22,precio*.03*1.22]:[0,0],r1=Math.max(precio*.02,1000),r2=Math.max(precio*.09,1000);
+    function rr(a,b){return a===b?eur(a):eur(a)+' – '+eur(b)}
+    return '<table class="cost"><tr><td>Precio publicado</td><td>'+eur(precio)+'</td></tr><tr><td>Imposta di registro: primera casa con residencia (2%, mín. 1.000 €)</td><td>'+eur(r1)+'</td></tr><tr><td>Imposta di registro: segunda casa (9%, mín. 1.000 €)</td><td>'+eur(r2)+'</td></tr><tr><td>Ipotecaria y catastale (50 + 50 €)</td><td>'+eur(100)+'</td></tr><tr><td>Notaio (estimación)</td><td>'+rr(nt[0],nt[1])+'</td></tr>'+(ag?'<tr><td>Agencia 2–3% + IVA</td><td>'+rr(agc[0],agc[1])+'</td></tr>':'')+'<tr class="tot"><td>Total con 2% (primera casa)</td><td>'+rr(precio+r1+100+nt[0]+agc[0],precio+r1+100+nt[1]+agc[1])+'</td></tr><tr class="tot"><td>Total con 9% (segunda casa)</td><td>'+rr(precio+r2+100+nt[0]+agc[0],precio+r2+100+nt[1]+agc[1])+'</td></tr></table><p class="hint">Orientativo para compra a un particular. Si vende una empresa constructora aplica IVA en vez de registro. Confirma con el notaio.</p>';
+  }
+  var c=costos(precio,ag);
   if(!c)return '<p class="muted">Escribe el precio para estimar el coste total de compra.</p>';
   function r(a,b){return a===b?eur(a):eur(a)+' – '+eur(b)}
   return '<table class="cost"><tr><td>Precio publicado</td><td>'+eur(precio)+'</td></tr><tr><td>Imposta di registro (15%, mín. 1.000 €)</td><td>'+eur(c.reg)+'</td></tr><tr><td>Ipotecaria y catastale</td><td>'+eur(c.ipo)+'</td></tr><tr><td>Notaio (estimación)</td><td>'+r(c.not[0],c.not[1])+'</td></tr>'+(ag?'<tr><td>Agencia 2–3% + IVA</td><td>'+r(c.ag[0],c.ag[1])+'</td></tr>':'')+'<tr class="tot"><td>Total estimado</td><td>'+r(c.min,c.max)+'</td></tr></table>';
@@ -1782,8 +1820,8 @@ function drawDrawer(){
     var body=alertHtml(t)+'<section class="panel" id="live">'+liveHtml(t)+'</section>'+
       '<section class="panel" id="mapsp">'+mapsHtml(t)+'</section>'+segHtml(t)+
       '<section class="panel" id="altp">'+altHtml(t.altitud,t.pais)+(altAviso(t)?'<p class="warnline">'+esc(altAviso(t))+'</p>':'')+'</section>'+formHtml(TFIELDS,t)+
-      '<section class="panel"'+(t.pais==='Colombia'?' hidden':'')+' id="costp"><h2>Coste de compra como particular</h2><div id="cost">'+costHtml(t.precio)+'</div><label class="chk" style="margin-top:8px"><span style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="agencia" checked> Incluir comisión de agencia</span></label><p class="hint">Estimación. El notaio confirma las cifras finales.</p></section>';
-    if(d.id){var ck=t.checks||{},LIST=t.pais==='Colombia'?CHECK_CO:CHECK;body+='<section class="panel"><h2>Checklist legal'+(t.pais==='Colombia'?' (Colombia)':'')+'</h2><div class="chk">'+LIST.map(function(c){return '<label><input type="checkbox" data-act="chk" data-k="'+c[0]+'"'+(ck[c[0]]?' checked':'')+'> <span>'+esc(c[1])+'</span></label>'}).join('')+'</div></section>'+(t.pais==='Colombia'?'<section class="panel"><h2>Dónde verificar (fuentes oficiales)</h2><ul class="evl"><li>Certificado de tradición y libertad: no lo pidas tú (tiene costo); pídele al vendedor una copia reciente y compara el propietario con quien te vende.</li><li>Cabida, avalúo y ficha catastral: <a href="https://www.igac.gov.co" target="_blank" rel="noopener">IGAC ↗</a></li><li>Uso del suelo (POT/EOT): página de la alcaldía del municipio, sección Planeación</li><li>Restricciones ambientales y concesión de agua: <a href="https://www.cornare.gov.co" target="_blank" rel="noopener">Cornare (Oriente) ↗</a> · <a href="https://www.corantioquia.gov.co" target="_blank" rel="noopener">Corantioquia ↗</a> · <a href="https://www.corpouraba.gov.co" target="_blank" rel="noopener">Corpourabá (Urabá) ↗</a></li><li>Baldíos y Unidad Agrícola Familiar: <a href="https://www.ant.gov.co" target="_blank" rel="noopener">Agencia Nacional de Tierras ↗</a></li></ul><p class="muted" style="font-size:12px">Son enlaces a los sitios principales; cada trámite se busca dentro de ellos.</p></section>':'')}
+      '<section class="panel"'+(t.pais==='Colombia'?' hidden':'')+' id="costp"><h2>Coste de compra como particular</h2><div id="cost">'+costHtml(t.precio,t.tipo)+'</div><label class="chk" style="margin-top:8px"><span style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="agencia" checked> Incluir comisión de agencia</span></label><p class="hint">Estimación. El notaio confirma las cifras finales.</p></section>';
+    if(d.id){var ck=t.checks||{},LIST=esCasa(t)?CHECK_CASA:t.pais==='Colombia'?CHECK_CO:CHECK;body+='<section class="panel"><h2>Checklist legal'+(t.pais==='Colombia'?' (Colombia)':'')+'</h2><div class="chk">'+LIST.map(function(c){return '<label><input type="checkbox" data-act="chk" data-k="'+c[0]+'"'+(ck[c[0]]?' checked':'')+'> <span>'+esc(c[1])+'</span></label>'}).join('')+'</div></section>'+(t.pais==='Colombia'?'<section class="panel"><h2>Dónde verificar (fuentes oficiales)</h2><ul class="evl"><li>Certificado de tradición y libertad: no lo pidas tú (tiene costo); pídele al vendedor una copia reciente y compara el propietario con quien te vende.</li><li>Cabida, avalúo y ficha catastral: <a href="https://www.igac.gov.co" target="_blank" rel="noopener">IGAC ↗</a></li><li>Uso del suelo (POT/EOT): página de la alcaldía del municipio, sección Planeación</li><li>Restricciones ambientales y concesión de agua: <a href="https://www.cornare.gov.co" target="_blank" rel="noopener">Cornare (Oriente) ↗</a> · <a href="https://www.corantioquia.gov.co" target="_blank" rel="noopener">Corantioquia ↗</a> · <a href="https://www.corpouraba.gov.co" target="_blank" rel="noopener">Corpourabá (Urabá) ↗</a></li><li>Baldíos y Unidad Agrícola Familiar: <a href="https://www.ant.gov.co" target="_blank" rel="noopener">Agencia Nacional de Tierras ↗</a></li></ul><p class="muted" style="font-size:12px">Son enlaces a los sitios principales; cada trámite se busca dentro de ellos.</p></section>':'')}
     var sub=t.url?'<a href="'+esc(t.url)+'" target="_blank" rel="noopener" style="color:var(--accent)">Abrir anuncio ↗</a>':'';
     shell(d.id?(t.nombre||'Terreno'):'Nuevo terreno',sub,body,'<button class="btn pri" data-act="guardar">Guardar</button>'+(d.id?'<button class="btn danger" data-act="borrar">Eliminar</button>':'<span></span>'));
   }else if(d.type==='zona'){
@@ -1800,7 +1838,7 @@ function drawDrawer(){
 }
 function liveUpdate(){
   var d=S.drawer;if(!d||d.type!=='terreno'||!$('live'))return;
-  var t=collect(TFIELDS);$('live').innerHTML=liveHtml(t);$('cost').innerHTML=costHtml(t.precio);
+  var t=collect(TFIELDS);$('live').innerHTML=liveHtml(t);$('cost').innerHTML=costHtml(t.precio,t.tipo);
   if($('costp'))$('costp').hidden=(t.pais==='Colombia');
   if($('mapsp'))$('mapsp').innerHTML=mapsHtml(t);
   if($('altp'))$('altp').innerHTML=altHtml(t.altitud,t.pais)+(altAviso(t)?'<p class="warnline">'+esc(altAviso(t))+'</p>':'');
@@ -1834,7 +1872,7 @@ async function extraer(){
   var txt=$('imp_txt').value.trim(),url=$('imp_url').value.trim(),msg=$('imp_msg'),btn=$('btn_ext');
   if(txt.length<40){msg.textContent='Pega el texto completo del anuncio.';return}
   btn.disabled=true;msg.textContent='Claude está leyendo el anuncio…';
-  var prompt='Extrae datos de un anuncio de terreno en venta en Italia. Devuelve SOLO un objeto JSON con estas claves: nombre (texto corto: tipo y localidad), comune, provincia, precio (número en euros o null), m2 (número o null), relieve (llano|leve|medio|ladera|desconocido), acceso (asfalto|sterrato|sentiero|desconocido), agua (riego|pozo|red|fosso|ninguna|desconocido), luz (si|no|desconocido), parque (si|no|desconocido), constr (si si hay casa, galpón, cascina, rústico u otro edificio en el predio; no si dice que no hay; desconocido si no se dice), constr_nota (descripción breve del edificio, vacío si no hay), cultivo (qué hay plantado, vacío si no se dice), fecha_anuncio (como aparece, vacío si no aparece), notas (una o dos frases en español con datos útiles que no encajan en otros campos, como edificaciones o dudas sobre el precio).\nReglas: no inventes nada; si un dato no aparece usa "desconocido" o null. Pianeggiante o pianura = llano; leggero dislivello = leve; medio dislivello = medio; ripido o pendio = ladera. Strada asfaltata o via pubblica = asfalto; strada sterrata o bianca = sterrato; sentiero = sentiero. Si el precio parece un marcador (por ejemplo 1.000 € para varias hectáreas), pon el número publicado en precio y explica la duda en notas. La superficie en m².\n\nTexto del anuncio:\n"""\n'+txt.slice(0,20000)+'\n"""';
+  var prompt='Extrae datos de un anuncio de terreno o casa en venta en Italia. Devuelve SOLO un objeto JSON con estas claves: nombre (texto corto: tipo y localidad), comune, provincia, precio (número en euros o null), m2 (número o null), relieve (llano|leve|medio|ladera|desconocido), acceso (asfalto|sterrato|sentiero|desconocido), agua (riego|pozo|red|fosso|ninguna|desconocido), luz (si|no|desconocido), parque (si|no|desconocido), constr (si si hay casa, galpón, cascina, rústico u otro edificio en el predio; no si dice que no hay; desconocido si no se dice), constr_nota (descripción breve del edificio, vacío si no hay), tipo (casa si el anuncio es de una casa, villa, apartamento o edificio ya construido; agricola si es terreno), m2c (m² construidos o null), hab (habitaciones o null), anio (año de construcción o vacío), estcasa (listo|reformar|ruina|desconocido), ape (clase energética o vacío), cultivo (qué hay plantado, vacío si no se dice), fecha_anuncio (como aparece, vacío si no aparece), notas (una o dos frases en español con datos útiles que no encajan en otros campos, como edificaciones o dudas sobre el precio).\nReglas: no inventes nada; si un dato no aparece usa "desconocido" o null. Pianeggiante o pianura = llano; leggero dislivello = leve; medio dislivello = medio; ripido o pendio = ladera. Strada asfaltata o via pubblica = asfalto; strada sterrata o bianca = sterrato; sentiero = sentiero. Si el precio parece un marcador (por ejemplo 1.000 € para varias hectáreas), pon el número publicado en precio y explica la duda en notas. La superficie en m².\n\nTexto del anuncio:\n"""\n'+txt.slice(0,20000)+'\n"""';
   try{
     var r=await S.sample.json(prompt,{modelTier:'quick'});
     if(!r||typeof r!=='object')throw{code:'invalid_json'};
@@ -1843,7 +1881,7 @@ async function extraer(){
     var pre={nombre:String(r.nombre||''),url:url,fuente:fuente,estado:'por_revisar',comune:String(r.comune||''),provincia:String(r.provincia||''),
       zona:guessZona(r.provincia)||'',precio:typeof r.precio==='number'?r.precio:parseNum(r.precio),m2:typeof r.m2==='number'?r.m2:parseNum(r.m2),
       relieve:oneOf(r.relieve,OPT.relieve,'desconocido'),acceso:oneOf(r.acceso,OPT.acceso,'desconocido'),agua:oneOf(r.agua,OPT.agua,'desconocido'),
-      luz:oneOf(r.luz,OPT.luz,'desconocido'),parque:oneOf(r.parque,OPT.parque,'desconocido'),constr:oneOf(r.constr,OPT.constr,'desconocido'),constr_nota:String(r.constr_nota||''),cultivo:String(r.cultivo||''),fecha_anuncio:String(r.fecha_anuncio||''),notas:String(r.notas||'')};
+      luz:oneOf(r.luz,OPT.luz,'desconocido'),parque:oneOf(r.parque,OPT.parque,'desconocido'),constr:oneOf(r.constr,OPT.constr,'desconocido'),constr_nota:String(r.constr_nota||''),tipo:r.tipo==='casa'?'casa':'agricola',m2c:typeof r.m2c==='number'?r.m2c:parseNum(r.m2c),hab:typeof r.hab==='number'?r.hab:parseNum(r.hab),anio:String(r.anio||''),estcasa:oneOf(r.estcasa,OPT.estcasa,'desconocido'),ape:String(r.ape||''),cultivo:String(r.cultivo||''),fecha_anuncio:String(r.fecha_anuncio||''),notas:String(r.notas||'')};
     openDrawer({type:'terreno',id:null,prefill:pre});toast('Datos extraídos. Revisa y guarda.');
   }catch(e){
     var c=e&&e.code;btn.disabled=false;
@@ -1851,7 +1889,7 @@ async function extraer(){
   }
 }
 function csv(){
-  var cols=['nombre','pais','comune','provincia','zona','estado','precio','m2','eur_ha','puntuacion','relieve','acceso','agua','luz','parque','constr','edif','altitud','cultivo','mercado','fuente','url','fecha_anuncio','notas'];
+  var cols=['nombre','tipo','m2c','hab','anio','estcasa','ape','pais','comune','provincia','zona','estado','precio','m2','eur_ha','puntuacion','relieve','acceso','agua','luz','parque','constr','edif','altitud','cultivo','mercado','fuente','url','fecha_anuncio','notas'];
   function q(v){v=v==null?'':String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
   var lines=[cols.join(',')];
   S.terrenos.forEach(function(t){var s=score(t),p=ppha(t);
@@ -1918,6 +1956,7 @@ document.addEventListener('change',function(e){
   if(el.id==='fa'){S.f.alt=el.value;render();return}
   if(el.id==='fpa'){S.f.pais=el.value;render();return}
   if(el.id==='fcm'){S.f.cpmax=el.value;render();return}
+  if(el.id==='ftp'){S.f.tipo=el.value;render();return}
   if(el.id==='fcn'){S.f.constr=el.value;render();return}
   if(el.id==='fal'){S.f.alerta=el.value;render();return}
   if(el.id==='fha'){S.f.ha=el.value;render();return}
