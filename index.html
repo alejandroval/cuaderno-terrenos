@@ -316,7 +316,8 @@ var TFIELDS=[
   {k:'estado',l:'Estado',t:'sel',o:ESTADOS,def:'por_revisar'},
   {k:'fecha_anuncio',l:'Fecha del anuncio',t:'text'},
   {k:'alerta',l:'Alerta de anuncio',t:'sel',o:{no:'Sin alerta',si:'Alerta: verificar antes de avanzar'},def:'no'},
-  {k:'alerta_nota',l:'Motivo de la alerta',t:'area',full:1}]},
+  {k:'alerta_nota',l:'Motivo de la alerta',t:'area',full:1},
+  {k:'subasta',l:'Venta en subasta o tribunal',t:'sel',o:{no:'No',si:'Sí: subasta judicial'},def:'no'}]},
  {g:'Ubicación y precio',f:[
   {k:'pais',l:'País y moneda',t:'sel',o:OPT.pais,def:'Italia'},
   {k:'comune',l:'Comune / municipio',t:'text'},
@@ -547,6 +548,7 @@ function tagsFor(t){
   var a=[];
   if(t.alerta==='si')a.push(['⚠ Alerta: verificar antes de avanzar','bad']);
   if(!t.url)a.push(['Sin enlace: no se puede verificar','warn']);
+  if(t.subasta==='si')a.push(['⚖ Subasta/tribunal: precio base, no definitivo','warn']);
   if(esCasa(t)){
     a.push(['Casa','good']);
     if(t.estcasa&&t.estcasa!=='desconocido')a.push([OPT.estcasa[t.estcasa],t.estcasa==='listo'?'good':t.estcasa==='ruina'?'bad':'warn']);
@@ -1584,6 +1586,7 @@ function visibles(){
     if(S.f.constr&&(t.constr||'desconocido')!==S.f.constr)return false;
     if(S.f.alerta==='si'&&t.alerta!=='si')return false;
     if(S.f.alerta==='no'&&t.alerta==='si')return false;
+    if(S.f.alerta==='subasta'&&t.subasta!=='si')return false;
     if(S.f.ha){var hh=(t.m2||0)/10000,rg=S.f.ha.split('-'),lo=Number(rg[0]),hi=rg[1]===''?Infinity:Number(rg[1]);if(!(t.m2>0&&hh>=lo&&hh<hi))return false}
     if(S.f.alt){var bb=altBanda(t.altitud,t.pais);if((bb?bb.k:'sin')!==S.f.alt)return false}
     if(q&&[t.nombre,t.comune,t.provincia,t.cultivo,t.notas].join(' ').toLowerCase().indexOf(q)<0)return false;
@@ -1623,7 +1626,7 @@ function vTerrenos(){
       sel('fcs','Seguridad',[['','Toda seguridad'],['0','Solo riesgo bajo'],['1','Hasta riesgo moderado'],['2','Hasta riesgo alto'],['sin','Sin información']],S.f.seg);
   }
   var oopts=[['score','Mejor puntuación'],['seg','Menor riesgo de seguridad'],['pha','Menor €/ha'],['precio','Menor precio'],['m2','Mayor superficie'],['nombre','Nombre']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.orden===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('');
-  var h='<div class="bar"><input class="grow" type="text" id="q" placeholder="Buscar por nombre, comune o cultivo" value="'+esc(S.f.q)+'" aria-label="Buscar"><select id="fz" aria-label="Zona">'+zopts+'</select><select id="fe" aria-label="Edificabilidad">'+eopts+'</select><select id="fa" aria-label="Altitud">'+aopts+'</select><select id="fha" aria-label="Hectáreas">'+hopts+'</select><select id="ftp" aria-label="Tipo de propiedad">'+[['','Terrenos y casas'],['agricola','Solo terrenos agrícolas'],['casa','Solo casas']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.tipo===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><select id="fcn" aria-label="Edificio rural">'+[['','Con o sin edificio'],['si','Con edificio rural'],['no','Sin edificio'],['desconocido','Edificio sin dato']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.constr===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><select id="fal" aria-label="Alertas">'+[['','Con y sin alerta'],['si','Solo con alerta'],['no','Sin alerta']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.alerta===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><select id="fpa" aria-label="País">'+popts+'</select>'+(co?'':'<select id="fpm" aria-label="Presupuesto máximo">'+mopts+'</select>')+''+cx+'<select id="fo" aria-label="Ordenar">'+oopts+'</select></div>';
+  var h='<div class="bar"><input class="grow" type="text" id="q" placeholder="Buscar por nombre, comune o cultivo" value="'+esc(S.f.q)+'" aria-label="Buscar"><select id="fz" aria-label="Zona">'+zopts+'</select><select id="fe" aria-label="Edificabilidad">'+eopts+'</select><select id="fa" aria-label="Altitud">'+aopts+'</select><select id="fha" aria-label="Hectáreas">'+hopts+'</select><select id="ftp" aria-label="Tipo de propiedad">'+[['','Terrenos y casas'],['agricola','Solo terrenos agrícolas'],['casa','Solo casas']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.tipo===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><select id="fcn" aria-label="Edificio rural">'+[['','Con o sin edificio'],['si','Con edificio rural'],['no','Sin edificio'],['desconocido','Edificio sin dato']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.constr===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><select id="fal" aria-label="Alertas">'+[['','Con y sin alerta'],['si','Solo con alerta'],['no','Sin alerta'],['subasta','Solo subastas']].map(function(x){return '<option value="'+x[0]+'"'+(S.f.alerta===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><select id="fpa" aria-label="País">'+popts+'</select>'+(co?'':'<select id="fpm" aria-label="Presupuesto máximo">'+mopts+'</select>')+''+cx+'<select id="fo" aria-label="Ordenar">'+oopts+'</select></div>';
   h+='<div class="bar"><button class="btn pri" data-act="nuevo">Nuevo terreno</button><button class="btn" data-act="importar">Pegar anuncio</button>'+(S.downloads?'<button class="btn" data-act="csv">Exportar CSV</button><button class="btn" data-act="backup">Copia de seguridad</button>':'')+'</div>';
   h+='<div class="chips">'+chips+'</div>';
   if(!S.terrenos.length)return h+'<div class="empty"><h2>Aún no hay terrenos</h2><p>Pega el texto de un anuncio de Immobiliare, Idealista o Subito, o crea la primera ficha a mano.</p></div>';
@@ -1809,9 +1812,12 @@ function shell(title,sub,body,foot){
   $('layer').innerHTML='<div class="scrim" data-act="cerrar"></div><aside class="drawer" role="dialog" aria-label="'+esc(title)+'"><div class="dh"><div><h2>'+esc(title)+'</h2>'+(sub?'<p>'+sub+'</p>':'')+'</div><button class="btn" data-act="cerrar">Cerrar</button></div><div class="db" id="db">'+body+'</div><div class="df">'+foot+'</div></aside>';
 }
 function alertHtml(t){
-  if(t.alerta!=='si')return (t.id&&!t.url)?'<section class="alertbox"><h3>Esta ficha no tiene enlace al anuncio</h3><p>No se puede verificar que el anuncio exista. Busca el anuncio original en el portal y pega su enlace en el campo "Enlace del anuncio" de más abajo, o descártala.</p></section>':'';
-  return '<section class="alertbox"><h3>⚠ Anuncio con señales de alerta</h3>'+(t.alerta_nota?'<p>'+esc(t.alerta_nota)+'</p>':'')+
-  '<p><b>Antes de avanzar:</b></p><ul><li>No envíes dinero ni documentos y no salgas de la plataforma (WhatsApp, correo) hasta verificar.</li><li>Pide la <b>visura catastale</b> (foglio y particella) para confirmar que el terreno existe y quién es el dueño.</li><li>Pide el <b>certificato di destinazione urbanistica</b> del Comune para comprobar si es edificable o agrícola.</li><li>Compara el precio con la zona: si es muy inferior al mercado, desconfía.</li><li>Si el vendedor no entrega estos datos, descártalo.</li></ul></section>';
+  var h='';
+  if(t.subasta==='si')h+='<section class="alertbox"><h3>⚖ Venta en subasta judicial (tribunal)</h3><p>El precio publicado es la base de la subasta, no un precio de compra directo: el valor final depende de las ofertas y del procedimiento.</p><ul><li>Pide la <b>perizia</b> (tasación del tribunal) y el <b>avviso di vendita</b> en el portal de subastas del tribunal.</li><li>Confirma si el inmueble está <b>ocupado</b> y quién debe liberarlo.</li><li>Pregunta por gastos adicionales (cancelación de cargas, regularización urbanística, impuestos).</li><li>No pagues a nadie fuera del procedimiento oficial del tribunal.</li></ul></section>';
+  if(t.alerta!=='si')return h+((t.id&&!t.url)?'<section class="alertbox"><h3>Esta ficha no tiene enlace al anuncio</h3><p>No se puede verificar que el anuncio exista. Busca el anuncio original en el portal y pega su enlace en el campo "Enlace del anuncio" de más abajo, o descártala.</p></section>':'');
+  var casa=esCasa(t);
+  return h+'<section class="alertbox"><h3>⚠ Anuncio con señales de alerta: no te fíes sin verificar</h3>'+(t.alerta_nota?'<p>'+esc(t.alerta_nota)+'</p>':'')+
+  '<p><b>Antes de avanzar:</b></p><ul><li>No envíes dinero ni documentos y no salgas de la plataforma (WhatsApp, correo) hasta verificar.</li><li>Pide la <b>visura catastale</b> (foglio y particella) para confirmar que '+(casa?'la casa':'el terreno')+' existe y quién es el dueño.</li>'+(casa?'<li>Pide la <b>planimetria catastale</b>, la <b>agibilità</b> y el <b>APE</b>, y comprueba que no hay abusos urbanísticos ni hipotecas (visura ipotecaria).</li><li>Confirma <b>qué se vende exactamente</b>: ¿propiedad completa, cuota parcial, nuda propiedad o derecho de uso?</li>':'<li>Pide el <b>certificato di destinazione urbanistica</b> del Comune para comprobar si es edificable o agrícola.</li>')+'<li>Compara el precio con la zona: si es muy inferior al mercado, desconfía.</li><li>Si el vendedor no entrega estos datos, descártalo.</li></ul></section>';
 }
 function drawDrawer(){
   var d=S.drawer;if(!d)return;
